@@ -4,7 +4,7 @@
   "title": "IsAgentReady",
   "description": "Scan websites for AI agent readiness with scores, grades and recommendations",
   "repository": {
-    "url": "https://github.com/BartWaardenburg/isagentready-mcp",
+    "url": "https://github.com/isagentready/isagentready-mcp",
     "source": "github"
   },
   "websiteUrl": "https://isagentready.com",

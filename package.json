@@ -21,7 +21,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bartwaardenburg/isagentready-mcp.git"
+    "url": "git+https://github.com/isagentready/isagentready-mcp.git"
   },
   "keywords": [
     "mcp",
@@ -40,9 +40,9 @@
   "license": "MIT",
   "mcpName": "io.github.BartWaardenburg/isagentready-mcp",
   "bugs": {
-    "url": "https://github.com/bartwaardenburg/isagentready-mcp/issues"
+    "url": "https://github.com/isagentready/isagentready-mcp/issues"
   },
-  "homepage": "https://github.com/bartwaardenburg/isagentready-mcp#readme",
+  "homepage": "https://github.com/isagentready/isagentready-mcp#readme",
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
     "zod": "^4.6.7"
