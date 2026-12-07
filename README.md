@@ -3,11 +3,11 @@
 [![npm version](https://img.shields.io/npm/v/isagentready-mcp.svg)](https://www.npmjs.com/package/isagentready-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
-[![CI](https://github.com/bartwaardenburg/isagentready-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/bartwaardenburg/isagentready-mcp/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/BartWaardenburg/dc467336d6825cc861b82bee7a38397c/raw/isagentready-mcp-coverage.json)](https://bartwaardenburg.github.io/isagentready-mcp/)
+[![CI](https://github.com/isagentready/isagentready-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/isagentready/isagentready-mcp/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/BartWaardenburg/dc467336d6825cc861b82bee7a38397c/raw/isagentready-mcp-coverage.json)](https://isagentready.github.io/isagentready-mcp/)
 [![MCP](https://img.shields.io/badge/MCP-compatible-purple.svg)](https://modelcontextprotocol.io)
 
-A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for the [IsAgentReady](https://isagentready.com) API. Scan any website for AI agent readiness and get detailed reports with scores, letter grades, and actionable recommendations across 5 categories: Discovery, Structured Data, Semantics, Agent Protocols, and Security.
+A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for the [IsAgentReady](https://isagentready.com) API. Scan any website for AI agent readiness and get detailed reports with scores, letter grades, and actionable recommendations under methodology `2027-01` across four headline categories: Access and discovery, Readable content, Interaction, and Agent interfaces (when advertised).
 
 The server supports MCP specification 2026-07-28. Clients that use the 2025 handshake also work.
 
@@ -143,8 +143,10 @@ Add to your Zed settings (`~/.zed/settings.json` on macOS, `~/.config/zed/settin
 ### Docker
 
 ```bash
-docker run -i --rm ghcr.io/bartwaardenburg/isagentready-mcp
+docker run -i --rm ghcr.io/isagentready/isagentready-mcp
 ```
+
+Note: container images moved from `ghcr.io/bartwaardenburg/isagentready-mcp` to `ghcr.io/isagentready/isagentready-mcp`. Update your image reference to pull new releases.
 
 ### Generic MCP Server Config
 
@@ -296,7 +298,7 @@ Once connected, you can interact with the IsAgentReady API using natural languag
 
 ### Scan + fix workflow
 
-Combine with the [isagentready-skills](https://github.com/bartwaardenburg/isagentready-skills) agent skills for a full scan, fix, and re-verify workflow:
+Combine with the [isagentready-skills](https://github.com/isagentready/isagentready-skills) agent skills for a full scan, fix, and re-verify workflow:
 
 ```
 > Scan example.com for AI agent readiness
@@ -310,7 +312,7 @@ Domain: example.com
 Grade: B (72/100)
 Status: completed
 
-Discovery — 15/20 (75%, weight: 30%)
+Access and discovery: 55/65 (85%, weight: 35%)
   [PASS] 1.1 robots.txt (5/5)
   [FAIL] 1.2 sitemap.xml (0/5)
     Recommendation: Add a sitemap.xml file...
@@ -323,7 +325,7 @@ Discovery — 15/20 (75%, weight: 30%)
 - Support: [SUPPORT.md](SUPPORT.md)
 - Security reporting: [SECURITY.md](SECURITY.md)
 - Contributing guidelines: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Bug reports and feature requests: [Issues](https://github.com/bartwaardenburg/isagentready-mcp/issues)
+- Bug reports and feature requests: [Issues](https://github.com/isagentready/isagentready-mcp/issues)
 
 ## Development
 
@@ -367,7 +369,7 @@ src/
 
 ## Related
 
-- [isagentready-skills](https://github.com/bartwaardenburg/isagentready-skills) — Agent skills for fixing AI readiness issues identified by scans
+- [isagentready-skills](https://github.com/isagentready/isagentready-skills): Agent skills for fixing AI readiness issues identified by scans
 - [IsAgentReady.com](https://isagentready.com) — The web scanner
 
 ## License
