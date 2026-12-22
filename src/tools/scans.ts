@@ -1,11 +1,21 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import type { IsAgentReadyClient } from "../client.js";
-import { formatScanResult } from "../format.js";
+import { formatScanResult, headlineOf } from "../format.js";
+import type { ScanResult } from "../types.js";
 import { toTextResult, toErrorResult } from "../tool-result.js";
 
-const isScanCompleted = (result: { status: string }): boolean =>
+const isScanCompleted = (result: { status: string }): result is ScanResult =>
   result.status === "completed" || result.status === "failed";
+
+/** The text and the structured content of a finished scan, with its headline categories. */
+const describeScan = async (client: IsAgentReadyClient, scan: ScanResult) => {
+  const report = await client.getScanReport(scan);
+  return {
+    text: formatScanResult(scan, report),
+    data: { ...scan, ...(report ? { headline: headlineOf(report) } : {}) },
+  };
+};
 
 export const registerScanTools = (server: McpServer, client: IsAgentReadyClient): void => {
   server.registerTool(
@@ -27,10 +37,8 @@ export const registerScanTools = (server: McpServer, client: IsAgentReadyClient)
         const result = await client.createScan(url);
 
         if (isScanCompleted(result)) {
-          return toTextResult(
-            `Recent scan found (cached):\n\n${formatScanResult(result as Parameters<typeof formatScanResult>[0])}`,
-            { type: "cached_result", ...result },
-          );
+          const { text, data } = await describeScan(client, result);
+          return toTextResult(`Recent scan found (cached):\n\n${text}`, { type: "cached_result", ...data });
         }
 
         return toTextResult(
@@ -85,10 +93,8 @@ export const registerScanTools = (server: McpServer, client: IsAgentReadyClient)
           );
         }
 
-        return toTextResult(
-          formatScanResult(result as Parameters<typeof formatScanResult>[0]),
-          { type: "completed", ...result },
-        );
+        const { text, data } = await describeScan(client, result);
+        return toTextResult(text, { type: "completed", ...data });
       } catch (error) {
         return toErrorResult(error);
       }

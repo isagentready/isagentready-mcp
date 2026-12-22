@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { IsAgentReadyClient, IsAgentReadyApiError } from "./client.js";
+import type { ScanResult } from "./types.js";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -77,6 +78,46 @@ describe("IsAgentReadyClient", () => {
       const [url] = mockFetch.mock.calls[0];
       expect(url).toContain("api.test.com/api/v1");
       expect(url).not.toContain(".com//api");
+    });
+  });
+
+  describe("getScanReport", () => {
+    const unweighted = {
+      ...completedScan,
+      categories: [{ category: "discovery", weight: 0, checkpoints: [] }],
+    } as unknown as ScanResult;
+    const report = { id: completedScan.id, categories: [], panels: [] };
+
+    it("gets the report of a scan without category weights, one time", async () => {
+      mockFetch.mockResolvedValueOnce(jsonResponse(report));
+
+      expect(await client.getScanReport(unweighted)).toEqual(report);
+      expect(await client.getScanReport(unweighted)).toEqual(report);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockFetch.mock.calls[0][0]).toContain("/api/v2/scans/example.com/report");
+    });
+
+    it("does not wait for a rate limit", async () => {
+      const retrying = new IsAgentReadyClient("https://isagentready.com", { maxRetries: 3 });
+      mockFetch.mockResolvedValueOnce(jsonResponse({ detail: "limited" }, 429));
+      expect(await retrying.getScanReport(unweighted)).toBeNull();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends no request for a scan with category weights", async () => {
+      const weighted = {
+        ...unweighted,
+        categories: [{ category: "discovery", weight: 30, checkpoints: [] }],
+      } as unknown as ScanResult;
+      expect(await client.getScanReport(weighted)).toBeNull();
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("gives null for the report of another scan and for a failed request", async () => {
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...report, id: "another-scan" }));
+      expect(await client.getScanReport({ ...unweighted, id: "first" })).toBeNull();
+      mockFetch.mockResolvedValueOnce(jsonResponse({ detail: "older" }, 409));
+      expect(await client.getScanReport({ ...unweighted, id: "second" })).toBeNull();
     });
   });
 

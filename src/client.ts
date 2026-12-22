@@ -1,5 +1,5 @@
 import { TtlCache } from "./cache.js";
-import type { ScanResult, ScanPending, ScanEnqueued, RankingsResponse } from "./types.js";
+import type { ScanReport, ScanResult, ScanPending, ScanEnqueued, RankingsResponse } from "./types.js";
 
 export class IsAgentReadyApiError extends Error {
   constructor(
@@ -35,13 +35,14 @@ export class IsAgentReadyClient {
     path: string,
     body?: Record<string, unknown>,
     cacheKey?: string,
+    maxRetries = this.maxRetries,
   ): Promise<T> {
     if (cacheKey) {
       const cached = this.cache.get<T>(cacheKey);
       if (cached !== undefined) return cached;
     }
 
-    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const url = `${this.baseUrl}${path}`;
       const headers = new Headers({ "Content-Type": "application/json" });
 
@@ -52,7 +53,7 @@ export class IsAgentReadyClient {
 
       const response = await fetch(url, init);
 
-      if (response.status === 429 && attempt < this.maxRetries) {
+      if (response.status === 429 && attempt < maxRetries) {
         const retryAfter = response.headers.get("retry-after");
         const delayMs = retryAfter ? parseInt(retryAfter, 10) * 1000 : Math.pow(2, attempt) * 1000;
         await sleep(delayMs);
@@ -88,6 +89,28 @@ export class IsAgentReadyClient {
       undefined,
       `scan:${domain}`,
     );
+  }
+
+  /**
+   * Gets the headline categories of a scan whose own categories have no weight
+   * (methodology 2027-01). The tools work without them, so a failed
+   * request gives null, and a rate limit causes no wait.
+   */
+  async getScanReport(scan: ScanResult): Promise<ScanReport | null> {
+    const weighted = (scan.categories ?? []).some((category) => category.weight > 0);
+    if (scan.status !== "completed" || weighted) return null;
+    try {
+      const report = await this.request<ScanReport>(
+        "GET",
+        `/api/v2/scans/${encodeURIComponent(scan.domain)}/report`,
+        undefined,
+        `scan:report:${scan.id}`,
+        0,
+      );
+      return report.id === scan.id ? report : null;
+    } catch {
+      return null;
+    }
   }
 
   async createScan(url: string): Promise<ScanEnqueued | ScanResult> {

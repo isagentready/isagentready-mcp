@@ -24,7 +24,7 @@ export const registerRankingTools = (server: McpServer, client: IsAgentReadyClie
         grade_range: z
           .enum(["high", "mid", "low"])
           .optional()
-          .describe("Filter by grade range: high (A/A+), mid (B/C), low (D/F)"),
+          .describe("Filter by grade range: high (score 75 or more), mid (score 60 to 74), low (score below 60)"),
         search: z.string().optional().describe("Search by domain name"),
         sort: z
           .enum(["score_desc", "score_asc", "domain", "newest"])

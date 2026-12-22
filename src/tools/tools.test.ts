@@ -30,6 +30,7 @@ const apiError = new IsAgentReadyApiError("API failed", 500, { code: "INTERNAL" 
 
 const createMockClient = (): Record<string, ReturnType<typeof vi.fn>> => ({
   getScanResults: vi.fn(),
+  getScanReport: vi.fn().mockResolvedValue(null),
   createScan: vi.fn(),
   getRankings: vi.fn(),
 });
@@ -154,6 +155,43 @@ describe("Scan Tools", () => {
       expect(getText(result)).toContain("72/100");
       expect(getText(result)).toContain("Discovery");
       expect(result.structuredContent?.type).toBe("completed");
+      expect(result.structuredContent).not.toHaveProperty("headline");
+    });
+
+    it("adds the headline categories to the structured content", async () => {
+      client.getScanResults.mockResolvedValue(completedScan);
+      client.getScanReport.mockResolvedValue({
+        id: completedScan.id,
+        outcome: { status: "scored", reason: null },
+        access_gate: { passed: true, blocker: null, remedy: null },
+        categories: [
+          {
+            id: "access_discovery",
+            label: "Access and discovery",
+            weight: 35,
+            state: "scored",
+            score: 55,
+            max_score: 65,
+            percentage: 85,
+            checkpoints: [],
+          },
+        ],
+        panels: [],
+      });
+
+      const result = (await server.getHandler("get_scan_results")({
+        domain: "example.com",
+      })) as ToolResult;
+
+      expect(getText(result)).toContain("Access and discovery: 55/65 (85%, weight: 35%)");
+      expect(result.structuredContent).toMatchObject({
+        type: "completed",
+        id: completedScan.id,
+        headline: {
+          outcome: { status: "scored" },
+          categories: [{ id: "access_discovery", weight: 35, percentage: 85 }],
+        },
+      });
     });
 
     it("returns pending status", async () => {

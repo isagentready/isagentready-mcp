@@ -220,7 +220,7 @@ What is host/vendor-specific (not portable as-is):
 - **Toolset filtering** to expose only the tool categories you need
 - **Actionable error messages** with context-aware recovery suggestions
 - **Docker support** for containerized deployment
-- **97 unit tests** across 7 test files
+- **Category weights** of the four headline categories for scans under methodology `2027-01`, in the text and in `structuredContent.headline`
 
 ## Configuration
 
@@ -313,8 +313,8 @@ Grade: B (72/100)
 Status: completed
 
 Access and discovery: 55/65 (85%, weight: 35%)
-  [PASS] 1.1 robots.txt (5/5)
-  [FAIL] 1.2 sitemap.xml (0/5)
+  [PASS] ia.robots-txt robots.txt present (10/10)
+  [FAIL] ia.xml-sitemap XML Sitemap (0/10)
     Recommendation: Add a sitemap.xml file...
 
 > Fix the failing checkpoints

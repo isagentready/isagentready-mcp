@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { formatCheckpoint, formatCategory, formatScanResult, formatScanSummary } from "./format.js";
-import type { Checkpoint, Category, ScanResult } from "./types.js";
+import { formatCheckpoint, formatCategory, formatScanResult, formatScanSummary, headlineOf } from "./format.js";
+import reportFixture from "./fixtures/report-2027-01.json" with { type: "json" };
+import scanFixture from "./fixtures/scan-2027-01.json" with { type: "json" };
+import type { Checkpoint, Category, ScanReport, ScanResult } from "./types.js";
 
 const checkpoint = (overrides: Partial<Checkpoint> = {}): Checkpoint => ({
   id: "1.1",
@@ -118,7 +120,65 @@ describe("formatScanResult", () => {
   });
 });
 
+describe("a scan under methodology 2027-01", () => {
+  const scan = scanFixture as unknown as ScanResult;
+  const report = reportFixture as unknown as ScanReport;
+
+  it("shows the headline categories with their weights", () => {
+    const result = formatScanResult(scan, report);
+    expect(result).toContain("Grade: D (52/100)");
+    expect(result).toContain("Access and discovery: 55/65 (85%, weight: 35%)");
+    expect(result).toContain("Interaction: not applicable");
+    expect(result).not.toContain("weight: 0%");
+  });
+
+  it("keeps the checkpoints without a score apart", () => {
+    const [scored = "", rest = ""] = formatScanResult(scan, report).split("Emerging practices (not in the score)");
+    expect(scored).toContain("ia.ai-crawler-directives");
+    expect(scored).not.toContain("ia.llms-txt");
+    expect(rest).toContain("ia.llms-txt");
+  });
+
+  it("shows no weight when the report is not available", () => {
+    const result = formatScanResult(scan);
+    expect(result).toContain("not weighted");
+    expect(result).toContain("1.1 (ia.robots-txt)");
+    expect(result).not.toContain("weight: 0%");
+  });
+
+  it("explains a site that the scanner could not read", () => {
+    const blocked: ScanReport = {
+      ...report,
+      outcome: { status: "not_measurable", reason: "access_blocked" },
+      access_gate: {
+        passed: false,
+        blocker: { message: { text: "The homepage answered with a bot challenge." } },
+        remedy: { message: { text: "Let verified agents fetch your public pages." } },
+      },
+      categories: report.categories.map((cat) => ({
+        ...cat,
+        state: "unavailable",
+        score: null,
+        percentage: null,
+        checkpoints: [],
+      })),
+      panels: [],
+    };
+    const result = formatScanResult({ ...scan, overall_score: null, letter_grade: null }, blocked);
+    expect(result).toContain("Grade: score unavailable");
+    expect(result).toContain("Blocker: The homepage answered with a bot challenge.");
+    expect(result).toContain("Fix: Let verified agents fetch your public pages.");
+    expect(result).toContain("Readable content: score unavailable");
+    expect(headlineOf(blocked).blocker).toBe("The homepage answered with a bot challenge.");
+  });
+});
+
 describe("formatScanSummary", () => {
+  it("does not show a missing score as null", () => {
+    const result = formatScanSummary(scanResult({ letter_grade: null, overall_score: null }));
+    expect(result).toBe("example.com — Grade: score unavailable");
+  });
+
   it("formats one-line summary", () => {
     const result = formatScanSummary(scanResult());
     expect(result).toBe("example.com — Grade: B (72/100)");
