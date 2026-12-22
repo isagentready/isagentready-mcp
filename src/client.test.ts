@@ -125,6 +125,8 @@ describe("IsAgentReadyClient", () => {
       ["a checkpoint without a name", { panels: [{ id: "bonus", label: "Bonus", checkpoints: [{}] }] }],
       ["a blocker without a text", { access_gate: { ...report.access_gate, blocker: { message: null } } }],
       ["no outcome", { outcome: undefined }],
+      ["a scored category without a percentage", { categories: [{ ...report.categories[0], percentage: null }] }],
+      ["a scored category without points", { categories: [{ ...report.categories[0], score: null }] }],
     ])("gives null for a report with %s, and asks again the next time", async (_name, part) => {
       mockFetch.mockResolvedValueOnce(jsonResponse({ ...report, ...part }));
       expect(await client.getScanReport(unweighted)).toBeNull();

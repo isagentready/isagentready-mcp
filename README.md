@@ -220,7 +220,7 @@ What is host/vendor-specific (not portable as-is):
 - **Toolset filtering** to expose only the tool categories you need
 - **Actionable error messages** with context-aware recovery suggestions
 - **Docker support** for containerized deployment
-- **Headline categories** for scans under methodology `2027-01`: the text shows the weight of each scored category, and `structuredContent.headline` holds all four categories with their weights
+- **Headline categories** for scans under methodology `2027-01`: the text shows the weight of each scored category, and `structuredContent.headline` holds all four categories with their weights. When the server does not send the report of the scan, the tools show the evidence without category scores
 
 ## Configuration
 

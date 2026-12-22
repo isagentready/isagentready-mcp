@@ -32,17 +32,23 @@ const report = z.looseObject({
     remedy: gateMessage,
   }),
   categories: z.array(
-    z.looseObject({
-      id: text,
-      label: text,
-      weight: z.number(),
-      state: z.enum(["scored", "not_applicable", "unavailable"]),
-      score: amount,
-      max_score: amount,
-      percentage: amount,
-      unavailable_reason: text.nullable(),
-      checkpoints: z.array(checkpoint),
-    }),
+    z
+      .looseObject({
+        id: text,
+        label: text,
+        weight: z.number(),
+        state: z.enum(["scored", "not_applicable", "unavailable"]),
+        score: amount,
+        max_score: amount,
+        percentage: amount,
+        unavailable_reason: text.nullable(),
+        checkpoints: z.array(checkpoint),
+      })
+      .refine(
+        ({ state, score, max_score, percentage }) =>
+          state !== "scored" ||
+          (score !== null && max_score !== null && percentage !== null && percentage >= 0 && percentage <= 100),
+      ),
   ),
   panels: z.array(z.looseObject({ id: text, label: text, checkpoints: z.array(checkpoint) })),
 });

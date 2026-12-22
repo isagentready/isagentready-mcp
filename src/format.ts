@@ -12,6 +12,7 @@ const statusIcon: Record<string, string> = {
   partial: "[PARTIAL]",
   fail: "[FAIL]",
   skip: "[SKIP]",
+  not_measured: "[NOT MEASURED]",
 };
 
 const gradeText = (scan: ScanResult): string =>
@@ -42,8 +43,12 @@ export const formatCategory = (cat: Category): string =>
 
 const POINT_ROLES = ["headline", "bonus"];
 
-/** A checkpoint without points has `applicable: false` too, but its status is a measured result. */
-const doesNotApply = (cp: ReportCheckpoint): boolean => !cp.applicable && POINT_ROLES.includes(cp.role);
+/**
+ * Two others have `applicable: false` too: a checkpoint without points, whose status is a measured
+ * result, and a checkpoint that the scan could not measure.
+ */
+const doesNotApply = (cp: ReportCheckpoint): boolean =>
+  !cp.applicable && cp.status !== "not_measured" && POINT_ROLES.includes(cp.role);
 
 const formatReportCheckpoint = (cp: ReportCheckpoint): string => {
   const status = doesNotApply(cp) ? "skip" : cp.status;
@@ -73,14 +78,19 @@ const headlineText: Record<HeadlineCategory["state"], (cat: HeadlineCategory) =>
   unavailable: (cat) => withReason("score unavailable", cat.unavailable_reason),
 };
 
+/** The blocker explains a site that is not measurable. A scan can also be incomplete behind a blocker. */
+const noScoreText = ({ outcome, access_gate: { blocker } }: ScanReport): string =>
+  outcome.status === "incomplete" || (outcome.status === "not_measurable" && !blocker)
+    ? `${withReason("This scan has no score", outcome.reason)}. Start a new scan with scan_website. The server gives this result again until 1 hour after the scan.`
+    : "";
+
 const formatReport = (report: ScanReport): string[] => {
   const { blocker, checkpoint: gate, remedy } = report.access_gate;
-  const noScore = report.outcome.status !== "scored" && !blocker;
   const panels = report.panels.filter((panel) => panel.checkpoints.length > 0);
   return [
     blocker ? `Blocker: ${blocker.message.text}` : "",
     remedy ? `Fix: ${remedy.message.text}` : "",
-    noScore ? `${withReason("This scan has no score", report.outcome.reason)}. Start a new scan with scan_website.` : "",
+    noScoreText(report),
     ...(gate ? ["Access gate", formatReportCheckpoint(gate)] : []),
     ...report.categories.flatMap((cat) => [
       `${cat.label}: ${headlineText[cat.state](cat)}`,

@@ -167,6 +167,7 @@ describe("a scan under methodology 2027-01", () => {
     };
     const result = formatScanResult({ ...scan, overall_score: null, letter_grade: null }, incomplete);
     expect(result).toContain("This scan has no score: a check could not finish.");
+    expect(result).toContain("The server gives this result again until 1 hour after the scan.");
     expect(result).toContain("Readable content: score unavailable: a check could not finish");
   });
 
@@ -194,7 +195,20 @@ describe("a scan under methodology 2027-01", () => {
     expect(result).toContain("Blocker: The homepage answered with a bot challenge.");
     expect(result).toContain("Fix: Let verified agents fetch your public pages.");
     expect(result).toContain("Readable content: score unavailable");
+    expect(result).not.toContain("This scan has no score");
     expect(headlineOf(blocked).blocker).toBe("The homepage answered with a bot challenge.");
+
+    const both = { ...blocked, outcome: { status: "incomplete" as const, reason: "checker_failed" } };
+    const text = formatScanResult({ ...scan, overall_score: null, letter_grade: null }, both);
+    expect(text).toContain("Blocker: The homepage answered with a bot challenge.");
+    expect(text).toContain("This scan has no score: a check could not finish.");
+  });
+
+  it("does not show a check without an answer as a skipped check", () => {
+    const [first, ...others] = report.categories;
+    const checkpoints = first!.checkpoints.map((cp) => ({ ...cp, status: "not_measured", applicable: false }));
+    const result = formatScanResult(scan, { ...report, categories: [{ ...first!, checkpoints }, ...others] });
+    expect(result).toContain("[NOT MEASURED] ia.ai-crawler-directives");
   });
 });
 
