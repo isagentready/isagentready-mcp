@@ -1,4 +1,5 @@
 import { TtlCache } from "./cache.js";
+import { isScanReport } from "./report.js";
 import type { ScanReport, ScanResult, ScanPending, ScanEnqueued, RankingsResponse } from "./types.js";
 
 export class IsAgentReadyApiError extends Error {
@@ -13,6 +14,21 @@ export class IsAgentReadyApiError extends Error {
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The tools work without the report, so they do not wait long for it. */
+const REPORT_TIMEOUT_MS = 10_000;
+
+interface RequestOptions<T> {
+  body?: Record<string, unknown>;
+  cacheKey?: string;
+  maxRetries?: number;
+  /** The limit for the full answer, with its body. */
+  timeoutMs?: number;
+  /** An answer that is not valid gives an error. */
+  isValid?: (data: unknown) => boolean;
+  /** An answer that can change soon does not go into the cache. */
+  isFinal?: (data: T) => boolean;
+}
 
 interface ClientOptions {
   maxRetries?: number;
@@ -33,9 +49,7 @@ export class IsAgentReadyClient {
   private async request<T>(
     method: "GET" | "POST",
     path: string,
-    body?: Record<string, unknown>,
-    cacheKey?: string,
-    maxRetries = this.maxRetries,
+    { body, cacheKey, maxRetries = this.maxRetries, timeoutMs, isValid, isFinal }: RequestOptions<T> = {},
   ): Promise<T> {
     if (cacheKey) {
       const cached = this.cache.get<T>(cacheKey);
@@ -50,6 +64,7 @@ export class IsAgentReadyClient {
       if (body) {
         init.body = JSON.stringify(body);
       }
+      if (timeoutMs !== undefined) init.signal = AbortSignal.timeout(timeoutMs);
 
       const response = await fetch(url, init);
 
@@ -70,8 +85,9 @@ export class IsAgentReadyClient {
       }
 
       const data = (await response.json()) as T;
+      if (isValid && !isValid(data)) throw new Error("Unexpected API response");
 
-      if (cacheKey) {
+      if (cacheKey && (isFinal?.(data) ?? true)) {
         this.cache.set(cacheKey, data);
       }
 
@@ -86,28 +102,32 @@ export class IsAgentReadyClient {
     return this.request<ScanResult | ScanPending>(
       "GET",
       `/api/v1/scan/${encoded}`,
-      undefined,
-      `scan:${domain}`,
+      {
+        cacheKey: `scan:${domain}`,
+        isFinal: (scan) => scan.status === "completed" || scan.status === "failed",
+      },
     );
   }
 
   /**
    * Gets the headline categories of a scan whose own categories have no weight
-   * (methodology 2027-01). The tools work without them, so a failed
+   * (methodology 2027-01). The tools work without them, so a failed or slow
    * request gives null, and a rate limit causes no wait.
    */
   async getScanReport(scan: ScanResult): Promise<ScanReport | null> {
     const weighted = (scan.categories ?? []).some((category) => category.weight > 0);
     if (scan.status !== "completed" || weighted) return null;
     try {
-      const report = await this.request<ScanReport>(
+      return await this.request<ScanReport>(
         "GET",
         `/api/v2/scans/${encodeURIComponent(scan.domain)}/report`,
-        undefined,
-        `scan:report:${scan.id}`,
-        0,
+        {
+          cacheKey: `scan:report:${scan.id}`,
+          maxRetries: 0,
+          timeoutMs: REPORT_TIMEOUT_MS,
+          isValid: (data) => isScanReport(data) && data.id === scan.id,
+        },
       );
-      return report.id === scan.id ? report : null;
     } catch {
       return null;
     }
@@ -116,7 +136,7 @@ export class IsAgentReadyClient {
   async createScan(url: string): Promise<ScanEnqueued | ScanResult> {
     this.cache.invalidate("scan:");
     this.cache.invalidate("rankings:");
-    return this.request<ScanEnqueued | ScanResult>("POST", "/api/v1/scan", { url });
+    return this.request<ScanEnqueued | ScanResult>("POST", "/api/v1/scan", { body: { url } });
   }
 
   async getRankings(params: {
@@ -137,6 +157,6 @@ export class IsAgentReadyClient {
     const path = `/api/v1/rankings${query ? `?${query}` : ""}`;
     const cacheKey = `rankings:${query}`;
 
-    return this.request<RankingsResponse>("GET", path, undefined, cacheKey);
+    return this.request<RankingsResponse>("GET", path, { cacheKey });
   }
 }

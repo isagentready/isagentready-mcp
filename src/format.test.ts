@@ -139,11 +139,35 @@ describe("a scan under methodology 2027-01", () => {
     expect(rest).toContain("ia.llms-txt");
   });
 
-  it("shows no weight when the report is not available", () => {
+  it("invents no category score when the report is not available", () => {
     const result = formatScanResult(scan);
-    expect(result).toContain("not weighted");
+    expect(result).toContain("evidence, no category score");
     expect(result).toContain("1.1 (ia.robots-txt)");
-    expect(result).not.toContain("weight: 0%");
+    expect(result).not.toMatch(/\d%/);
+  });
+
+  it("shows the measured status of a checkpoint without points, and the access gate", () => {
+    const result = formatScanResult(scan, report);
+    expect(result).toContain("Access gate\n  [PASS] ia.bot-accessibility");
+    expect(result).toContain("[PASS] ia.https");
+    expect(result).toContain("[FAIL] ia.hsts");
+    expect(result).toContain("[SKIP] ia.openapi OpenAPI / API documentation (0/20)");
+  });
+
+  it("says why a scan has no score", () => {
+    const incomplete: ScanReport = {
+      ...report,
+      outcome: { status: "incomplete", reason: "checker_failed" },
+      categories: report.categories.map((cat) => ({
+        ...cat,
+        state: "unavailable",
+        percentage: null,
+        unavailable_reason: "checker_failed",
+      })),
+    };
+    const result = formatScanResult({ ...scan, overall_score: null, letter_grade: null }, incomplete);
+    expect(result).toContain("This scan has no score: a check could not finish.");
+    expect(result).toContain("Readable content: score unavailable: a check could not finish");
   });
 
   it("explains a site that the scanner could not read", () => {
@@ -152,6 +176,7 @@ describe("a scan under methodology 2027-01", () => {
       outcome: { status: "not_measurable", reason: "access_blocked" },
       access_gate: {
         passed: false,
+        checkpoint: null,
         blocker: { message: { text: "The homepage answered with a bot challenge." } },
         remedy: { message: { text: "Let verified agents fetch your public pages." } },
       },
@@ -177,6 +202,10 @@ describe("formatScanSummary", () => {
   it("does not show a missing score as null", () => {
     const result = formatScanSummary(scanResult({ letter_grade: null, overall_score: null }));
     expect(result).toBe("example.com — Grade: score unavailable");
+  });
+
+  it("keeps the score when only the grade is missing", () => {
+    expect(formatScanSummary(scanResult({ letter_grade: null }))).toBe("example.com — Grade: not available (72/100)");
   });
 
   it("formats one-line summary", () => {

@@ -220,7 +220,7 @@ What is host/vendor-specific (not portable as-is):
 - **Toolset filtering** to expose only the tool categories you need
 - **Actionable error messages** with context-aware recovery suggestions
 - **Docker support** for containerized deployment
-- **Category weights** of the four headline categories for scans under methodology `2027-01`, in the text and in `structuredContent.headline`
+- **Headline categories** for scans under methodology `2027-01`: the text shows the weight of each scored category, and `structuredContent.headline` holds all four categories with their weights
 
 ## Configuration
 
@@ -309,7 +309,7 @@ Status: pending
 > Check the results for example.com
 
 Domain: example.com
-Grade: B (72/100)
+Grade: C (72/100)
 Status: completed
 
 Access and discovery: 55/65 (85%, weight: 35%)

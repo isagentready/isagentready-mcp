@@ -38,6 +38,8 @@ export interface ScanResult {
 export interface ReportCheckpoint {
   checkpoint_id: string;
   name: string;
+  /** `headline` and `bonus` checkpoints have points. The other roles only have a measured status. */
+  role: string;
   status: string;
   score: number | null;
   max_score: number | null;
@@ -56,6 +58,7 @@ export interface HeadlineCategory {
   score: number | null;
   max_score: number | null;
   percentage: number | null;
+  unavailable_reason: string | null;
   checkpoints: ReportCheckpoint[];
 }
 
@@ -65,6 +68,7 @@ export interface ScanReport {
   outcome: { status: "scored" | "not_measurable" | "incomplete"; reason: string | null };
   access_gate: {
     passed: boolean | null;
+    checkpoint: ReportCheckpoint | null;
     blocker: { message: { text: string } } | null;
     remedy: { message: { text: string } } | null;
   };
