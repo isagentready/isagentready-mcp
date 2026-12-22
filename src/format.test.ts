@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { formatCheckpoint, formatCategory, formatScanResult, formatScanSummary } from "./format.js";
-import type { Checkpoint, Category, ScanResult } from "./types.js";
+import { formatCheckpoint, formatCategory, formatScanResult, formatScanSummary, headlineOf } from "./format.js";
+import reportFixture from "./fixtures/report-2027-01.json" with { type: "json" };
+import scanFixture from "./fixtures/scan-2027-01.json" with { type: "json" };
+import type { Checkpoint, Category, ScanReport, ScanResult } from "./types.js";
 
 const checkpoint = (overrides: Partial<Checkpoint> = {}): Checkpoint => ({
   id: "1.1",
@@ -118,7 +120,108 @@ describe("formatScanResult", () => {
   });
 });
 
+describe("a scan under methodology 2027-01", () => {
+  const scan = scanFixture as unknown as ScanResult;
+  const report = reportFixture as unknown as ScanReport;
+
+  it("shows the headline categories with their weights", () => {
+    const result = formatScanResult(scan, report);
+    expect(result).toContain("Grade: D (52/100)");
+    expect(result).toContain("Access and discovery: 55/65 (85%, weight: 35%)");
+    expect(result).toContain("Interaction: not applicable");
+    expect(result).not.toContain("weight: 0%");
+  });
+
+  it("keeps the checkpoints without a score apart", () => {
+    const [scored = "", rest = ""] = formatScanResult(scan, report).split("Emerging practices (not in the score)");
+    expect(scored).toContain("ia.ai-crawler-directives");
+    expect(scored).not.toContain("ia.llms-txt");
+    expect(rest).toContain("ia.llms-txt");
+  });
+
+  it("invents no category score when the report is not available", () => {
+    const result = formatScanResult(scan);
+    expect(result).toContain("evidence, no category score");
+    expect(result).toContain("1.1 (ia.robots-txt)");
+    expect(result).not.toMatch(/\d%/);
+  });
+
+  it("shows the measured status of a checkpoint without points, and the access gate", () => {
+    const result = formatScanResult(scan, report);
+    expect(result).toContain("Access gate\n  [PASS] ia.bot-accessibility");
+    expect(result).toContain("[PASS] ia.https");
+    expect(result).toContain("[FAIL] ia.hsts");
+    expect(result).toContain("[SKIP] ia.openapi OpenAPI / API documentation (0/20)");
+  });
+
+  it("says why a scan has no score", () => {
+    const incomplete: ScanReport = {
+      ...report,
+      outcome: { status: "incomplete", reason: "checker_failed" },
+      categories: report.categories.map((cat) => ({
+        ...cat,
+        state: "unavailable",
+        percentage: null,
+        unavailable_reason: "checker_failed",
+      })),
+    };
+    const result = formatScanResult({ ...scan, overall_score: null, letter_grade: null }, incomplete);
+    expect(result).toContain("This scan has no score: a check could not finish.");
+    expect(result).toContain("The server gives this result again until 1 hour after the scan.");
+    expect(result).toContain("Readable content: score unavailable: a check could not finish");
+  });
+
+  it("explains a site that the scanner could not read", () => {
+    const blocked: ScanReport = {
+      ...report,
+      outcome: { status: "not_measurable", reason: "access_blocked" },
+      access_gate: {
+        passed: false,
+        checkpoint: null,
+        blocker: { message: { text: "The homepage answered with a bot challenge." } },
+        remedy: { message: { text: "Let verified agents fetch your public pages." } },
+      },
+      categories: report.categories.map((cat) => ({
+        ...cat,
+        state: "unavailable",
+        score: null,
+        percentage: null,
+        checkpoints: [],
+      })),
+      panels: [],
+    };
+    const result = formatScanResult({ ...scan, overall_score: null, letter_grade: null }, blocked);
+    expect(result).toContain("Grade: score unavailable");
+    expect(result).toContain("Blocker: The homepage answered with a bot challenge.");
+    expect(result).toContain("Fix: Let verified agents fetch your public pages.");
+    expect(result).toContain("Readable content: score unavailable");
+    expect(result).not.toContain("This scan has no score");
+    expect(headlineOf(blocked).blocker).toBe("The homepage answered with a bot challenge.");
+
+    const both = { ...blocked, outcome: { status: "incomplete" as const, reason: "checker_failed" } };
+    const text = formatScanResult({ ...scan, overall_score: null, letter_grade: null }, both);
+    expect(text).toContain("Blocker: The homepage answered with a bot challenge.");
+    expect(text).toContain("This scan has no score: a check could not finish.");
+  });
+
+  it("does not show a check without an answer as a skipped check", () => {
+    const [first, ...others] = report.categories;
+    const checkpoints = first!.checkpoints.map((cp) => ({ ...cp, status: "not_measured", applicable: false }));
+    const result = formatScanResult(scan, { ...report, categories: [{ ...first!, checkpoints }, ...others] });
+    expect(result).toContain("[NOT MEASURED] ia.ai-crawler-directives");
+  });
+});
+
 describe("formatScanSummary", () => {
+  it("does not show a missing score as null", () => {
+    const result = formatScanSummary(scanResult({ letter_grade: null, overall_score: null }));
+    expect(result).toBe("example.com — Grade: score unavailable");
+  });
+
+  it("keeps the score when only the grade is missing", () => {
+    expect(formatScanSummary(scanResult({ letter_grade: null }))).toBe("example.com — Grade: not available (72/100)");
+  });
+
   it("formats one-line summary", () => {
     const result = formatScanSummary(scanResult());
     expect(result).toBe("example.com — Grade: B (72/100)");

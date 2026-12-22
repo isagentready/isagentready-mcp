@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { IsAgentReadyClient, IsAgentReadyApiError } from "./client.js";
+import reportFixture from "./fixtures/report-2027-01.json" with { type: "json" };
+import type { ScanResult } from "./types.js";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -80,6 +82,78 @@ describe("IsAgentReadyClient", () => {
     });
   });
 
+  describe("getScanReport", () => {
+    const unweighted = {
+      ...completedScan,
+      categories: [{ category: "discovery", weight: 0, checkpoints: [] }],
+    } as unknown as ScanResult;
+    const report = { ...reportFixture, id: completedScan.id };
+
+    it("gets the report of a scan without category weights, one time", async () => {
+      mockFetch.mockResolvedValueOnce(jsonResponse(report));
+
+      expect(await client.getScanReport(unweighted)).toEqual(report);
+      expect(await client.getScanReport(unweighted)).toEqual(report);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockFetch.mock.calls[0][0]).toContain("/api/v2/scans/example.com/report");
+    });
+
+    it("does not wait for a rate limit", async () => {
+      const retrying = new IsAgentReadyClient("https://isagentready.com", { maxRetries: 3 });
+      mockFetch.mockResolvedValueOnce(jsonResponse({ detail: "limited" }, 429));
+      expect(await retrying.getScanReport(unweighted)).toBeNull();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends no request for a scan with category weights", async () => {
+      const weighted = {
+        ...unweighted,
+        categories: [{ category: "discovery", weight: 30, checkpoints: [] }],
+      } as unknown as ScanResult;
+      expect(await client.getScanReport(weighted)).toBeNull();
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("gives null for the report of another scan and for a failed request", async () => {
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...report, id: "another-scan" }));
+      expect(await client.getScanReport({ ...unweighted, id: "first" })).toBeNull();
+      mockFetch.mockResolvedValueOnce(jsonResponse({ detail: "older" }, 409));
+      expect(await client.getScanReport({ ...unweighted, id: "second" })).toBeNull();
+    });
+
+    it.each([
+      ["a checkpoint without a name", { panels: [{ id: "bonus", label: "Bonus", checkpoints: [{}] }] }],
+      ["a blocker without a text", { access_gate: { ...report.access_gate, blocker: { message: null } } }],
+      ["no outcome", { outcome: undefined }],
+      ["a scored category without a percentage", { categories: [{ ...report.categories[0], percentage: null }] }],
+      ["a scored category without points", { categories: [{ ...report.categories[0], score: null }] }],
+    ])("gives null for a report with %s, and asks again the next time", async (_name, part) => {
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...report, ...part }));
+      expect(await client.getScanReport(unweighted)).toBeNull();
+      mockFetch.mockResolvedValueOnce(jsonResponse(report));
+      expect(await client.getScanReport(unweighted)).toEqual(report);
+    });
+
+    it("stops a request whose body does not end", async () => {
+      const timeout = new AbortController();
+      const limit = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+      mockFetch.mockImplementationOnce((_url: string, init: RequestInit) => {
+        const body = new ReadableStream({
+          start: (controller) => {
+            init.signal?.addEventListener("abort", () => controller.error(new Error("aborted")));
+          },
+        });
+        return Promise.resolve(new Response(body, { status: 429 }));
+      });
+
+      const pending = client.getScanReport(unweighted);
+      timeout.abort();
+
+      expect(await pending).toBeNull();
+      expect(limit).toHaveBeenCalledWith(10_000);
+    });
+  });
+
   describe("getScanResults", () => {
     it("returns completed scan results", async () => {
       mockFetch.mockResolvedValueOnce(jsonResponse(completedScan));
@@ -107,6 +181,15 @@ describe("IsAgentReadyClient", () => {
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(result).toEqual(completedScan);
+    });
+
+    it("asks again for a scan that was not ready", async () => {
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(pendingScan))
+        .mockResolvedValueOnce(jsonResponse(completedScan));
+
+      expect((await client.getScanResults("example.com")).status).toBe("pending");
+      expect((await client.getScanResults("example.com")).status).toBe("completed");
     });
 
     it("throws on 404", async () => {
