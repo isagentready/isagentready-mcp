@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { IsAgentReadyClient, IsAgentReadyApiError } from "./client.js";
 import reportFixture from "./fixtures/report-2027-01.json" with { type: "json" };
 import type { ScanResult } from "./types.js";
@@ -483,6 +483,36 @@ describe("IsAgentReadyClient", () => {
 
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(result).toEqual(completedScan);
+    });
+
+    it.each([
+      [undefined, [0, 1_000, 3_000, 7_000]],
+      ["15", [0, 15_000, 30_000, 45_000]],
+      ["20", [0, 20_000, 40_000]],
+      ["46", [0]],
+      ["3600", [0]],
+      ["-1", [0, 1_000, 3_000, 7_000]],
+      ["Fri, 01 Jan 2027 00:00:00 GMT", [0, 1_000, 3_000, 7_000]],
+    ])("with Retry-After %s, sends the requests at %j ms and gives the error at once after them", async (retryAfter, expected) => {
+      vi.useFakeTimers();
+      onTestFinished(() => { vi.useRealTimers(); });
+      const retryClient = new IsAgentReadyClient("https://api.test.com", { maxRetries: 3 });
+      const start = Date.now();
+      const requestTimes: number[] = [];
+      mockFetch.mockImplementation(() => {
+        requestTimes.push(Date.now() - start);
+        const headers = retryAfter === undefined ? {} : { "retry-after": retryAfter };
+        return Promise.resolve(new Response(JSON.stringify({ error: "Rate limited" }), { status: 429, headers }));
+      });
+      let outcome: unknown = "waiting";
+      retryClient.getScanResults("example.com").catch((error: unknown) => {
+        outcome = { error, at: Date.now() - start };
+      });
+
+      await vi.advanceTimersByTimeAsync(45_000);
+
+      expect(requestTimes).toEqual(expected);
+      expect(outcome).toMatchObject({ error: { status: 429, message: "Rate limited" }, at: expected.at(-1) });
     });
 
     it("throws after exhausting retries on 429", async () => {

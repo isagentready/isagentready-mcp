@@ -18,6 +18,9 @@ const sleep = (ms: number): Promise<void> =>
 /** The tools work without the report, so they do not wait long for it. */
 const REPORT_TIMEOUT_MS = 10_000;
 
+/** The limit for all waits of one request. The MCP TypeScript SDK stops a tool call after 60 seconds by default. */
+const MAX_RETRY_WAIT_MS = 45_000;
+
 interface RequestOptions<T> {
   body?: Record<string, unknown>;
   cacheKey?: string;
@@ -64,6 +67,7 @@ export class IsAgentReadyClient {
     }
     const { cacheVersion } = this;
 
+    let waitedMs = 0;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const url = `${this.baseUrl}${path}`;
       const headers = new Headers({ "Content-Type": "application/json" });
@@ -77,10 +81,13 @@ export class IsAgentReadyClient {
       const response = await fetch(url, init);
 
       if (response.status === 429 && attempt < maxRetries) {
-        const retryAfter = response.headers.get("retry-after");
-        const delayMs = retryAfter ? parseInt(retryAfter, 10) * 1000 : Math.pow(2, attempt) * 1000;
-        await sleep(delayMs);
-        continue;
+        const retryAfter = parseInt(response.headers.get("retry-after") ?? "", 10);
+        const delayMs = (retryAfter >= 0 ? retryAfter : 2 ** attempt) * 1000;
+        waitedMs += delayMs;
+        if (waitedMs <= MAX_RETRY_WAIT_MS) {
+          await sleep(delayMs);
+          continue;
+        }
       }
 
       if (!response.ok) {
