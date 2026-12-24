@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.2](https://github.com/isagentready/isagentready-mcp/compare/v0.3.1...v0.3.2) (2026-12-24)
+
+### Bug Fixes
+
+* **deps:** update cross-spawn to 7.1.2 ([6afec93](https://github.com/isagentready/isagentready-mcp/commit/6afec93093e10722d71d96563be64ca423b89873))
+* do not show an old scan after a new scan starts ([ab11cd8](https://github.com/isagentready/isagentready-mcp/commit/ab11cd829a51a3ea17069101a2add73113c02d0a))
+* keep the not measured status and the reason of an incomplete scan ([d53259d](https://github.com/isagentready/isagentready-mcp/commit/d53259d42d78c9dd72a455966daf3c499d0fdc5a))
+* limit the wait after a rate limit to 45 seconds ([3ec1f9c](https://github.com/isagentready/isagentready-mcp/commit/3ec1f9cc4477a476200af29c894e4f678de8f79d))
+* pass the value 0 from the Smithery config ([0631a75](https://github.com/isagentready/isagentready-mcp/commit/0631a75ac25bac1c84a7e5bdd23ec7e64c599cd3))
+* refresh the rankings after a scan completes ([321e149](https://github.com/isagentready/isagentready-mcp/commit/321e14900eaafce92087b258f0563e630628ba75))
+* show measured statuses and check the report before use ([0fe266c](https://github.com/isagentready/isagentready-mcp/commit/0fe266c18738131df120908d355dad436898e62f))
+* show the headline categories of methodology 2027-01 ([27dfd4d](https://github.com/isagentready/isagentready-mcp/commit/27dfd4d246e7b5a1d5079d2b49141cde1e051b63))
+* turn the cache off when ISAGENTREADY_CACHE_TTL is 0 ([6956e99](https://github.com/isagentready/isagentready-mcp/commit/6956e99633d639f6a91b0523f9e6330ac536e6af))
+* use the default for an empty or unreadable setting ([59dda41](https://github.com/isagentready/isagentready-mcp/commit/59dda414057055c7092bd76d407c9808400a1959))
+
 ## [0.3.1](https://github.com/BartWaardenburg/isagentready-mcp/compare/v0.3.0...v0.3.1) (2026-11-27)
 
 ### Bug Fixes
