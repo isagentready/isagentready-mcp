@@ -233,6 +233,8 @@ All configuration is optional via environment variables:
 | `ISAGENTREADY_BASE_URL` | API base URL. | `https://isagentready.com` |
 | `ISAGENTREADY_TOOLSETS` | Comma-separated list of tool categories to enable (see [Toolset Filtering](#toolset-filtering)). | All toolsets |
 
+The server uses the default for an empty value, and for a number that it cannot read.
+
 ### Example with configuration
 
 ```json
