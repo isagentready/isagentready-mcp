@@ -357,6 +357,71 @@ describe("IsAgentReadyClient", () => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ["scan_website", () => client.createScan("https://example.com")],
+      ["get_scan_results", () => client.getScanResults("example.com")],
+    ])("asks again after a scan completes that %s showed as pending", async (_tool, showPending) => {
+      const newScan = { ...completedScan, id: "new-scan" };
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse({ ...enqueuedScan, id: newScan.id }, 202))
+        .mockResolvedValueOnce(jsonResponse(rankingsResponse))
+        .mockResolvedValueOnce(jsonResponse(newScan))
+        .mockResolvedValueOnce(jsonResponse({ ...rankingsResponse, entries: [newScan] }));
+
+      await showPending();
+      await client.getRankings();
+      await client.getScanResults("example.com");
+
+      expect((await client.getRankings()).entries).toEqual([newScan]);
+      expect(await client.getScanResults("example.com")).toEqual(newScan);
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+    });
+
+    it("does not cache older rankings that arrive after the scan completes", async () => {
+      const newScan = { ...completedScan, id: enqueuedScan.id };
+      mockFetch.mockResolvedValueOnce(jsonResponse(enqueuedScan, 202));
+      await client.createScan("https://example.com");
+      const deliverOlderRankings = holdNextRequest();
+      const olderRead = client.getRankings();
+      mockFetch.mockResolvedValueOnce(jsonResponse(newScan));
+      await client.getScanResults("example.com");
+      deliverOlderRankings(jsonResponse(rankingsResponse));
+      await olderRead;
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...rankingsResponse, entries: [newScan] }));
+      expect((await client.getRankings()).entries).toEqual([newScan]);
+    });
+
+    it("asks again when an older scan of the same domain arrives after the new scan starts", async () => {
+      const newScan = { ...completedScan, id: enqueuedScan.id };
+      const deliverOlderScan = holdNextRequest();
+      const olderRead = client.getScanResults("example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(enqueuedScan, 202));
+      await client.createScan("https://example.com");
+      deliverOlderScan(jsonResponse(completedScan));
+      await olderRead;
+
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(rankingsResponse))
+        .mockResolvedValueOnce(jsonResponse(newScan))
+        .mockResolvedValueOnce(jsonResponse({ ...rankingsResponse, entries: [newScan] }));
+      await client.getRankings();
+      await client.getScanResults("example.com");
+      expect((await client.getRankings()).entries).toEqual([newScan]);
+    });
+
+    it("keeps the cached rankings for a scan that was already complete", async () => {
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(rankingsResponse))
+        .mockResolvedValueOnce(jsonResponse(completedScan));
+
+      await client.getRankings();
+      await client.getScanResults("example.com");
+
+      expect(await client.getRankings()).toEqual(rankingsResponse);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
     it("uses different cache keys for different params", async () => {
       mockFetch
         .mockResolvedValueOnce(jsonResponse(rankingsResponse))

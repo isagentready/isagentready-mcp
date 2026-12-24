@@ -35,12 +35,17 @@ interface ClientOptions {
   cacheTtlMs?: number;
 }
 
+const isFinished = (scan: { status: string }): boolean =>
+  scan.status === "completed" || scan.status === "failed";
+
 export class IsAgentReadyClient {
   private readonly baseUrl: string;
   private readonly cache: TtlCache;
   private readonly maxRetries: number;
   /** `dropCached` increases it. The answer to a request from before that is too old for the cache. */
   private cacheVersion = 0;
+  /** The ids of the scans that were pending or running in the last answer. */
+  private readonly openScans = new Set<string>();
 
   constructor(baseUrl = "https://isagentready.com", options: ClientOptions = {}) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
@@ -102,14 +107,13 @@ export class IsAgentReadyClient {
 
   async getScanResults(domain: string): Promise<ScanResult | ScanPending> {
     const encoded = encodeURIComponent(domain);
-    return this.request<ScanResult | ScanPending>(
+    const scan = await this.request<ScanResult | ScanPending>(
       "GET",
       `/api/v1/scan/${encoded}`,
-      {
-        cacheKey: `scan:${domain}`,
-        isFinal: (scan) => scan.status === "completed" || scan.status === "failed",
-      },
+      { cacheKey: `scan:${domain}`, isFinal: isFinished },
     );
+    this.trackScan(scan);
+    return scan;
   }
 
   /**
@@ -139,7 +143,9 @@ export class IsAgentReadyClient {
   async createScan(url: string): Promise<ScanEnqueued | ScanResult> {
     this.dropCached("scan:", "rankings:");
     try {
-      return await this.request<ScanEnqueued | ScanResult>("POST", "/api/v1/scan", { body: { url } });
+      const scan = await this.request<ScanEnqueued | ScanResult>("POST", "/api/v1/scan", { body: { url } });
+      this.trackScan(scan);
+      return scan;
     } finally {
       // The API can answer another request before it starts the scan.
       this.dropCached("scan:", "rankings:");
@@ -165,6 +171,12 @@ export class IsAgentReadyClient {
     const cacheKey = `rankings:${query}`;
 
     return this.request<RankingsResponse>("GET", path, { cacheKey });
+  }
+
+  /** The rankings change when an open scan finishes. */
+  private trackScan(scan: { id: string; status: string }): void {
+    if (!isFinished(scan)) this.openScans.add(scan.id);
+    else if (this.openScans.delete(scan.id)) this.dropCached("rankings:");
   }
 
   private dropCached(...prefixes: string[]): void {
