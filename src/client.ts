@@ -39,6 +39,8 @@ export class IsAgentReadyClient {
   private readonly baseUrl: string;
   private readonly cache: TtlCache;
   private readonly maxRetries: number;
+  /** `dropCached` increases it. The answer to a request from before that is too old for the cache. */
+  private cacheVersion = 0;
 
   constructor(baseUrl = "https://isagentready.com", options: ClientOptions = {}) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
@@ -55,6 +57,7 @@ export class IsAgentReadyClient {
       const cached = this.cache.get<T>(cacheKey);
       if (cached !== undefined) return cached;
     }
+    const { cacheVersion } = this;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const url = `${this.baseUrl}${path}`;
@@ -87,7 +90,7 @@ export class IsAgentReadyClient {
       const data = (await response.json()) as T;
       if (isValid && !isValid(data)) throw new Error("Unexpected API response");
 
-      if (cacheKey && (isFinal?.(data) ?? true)) {
+      if (cacheKey && cacheVersion === this.cacheVersion && (isFinal?.(data) ?? true)) {
         this.cache.set(cacheKey, data);
       }
 
@@ -134,9 +137,13 @@ export class IsAgentReadyClient {
   }
 
   async createScan(url: string): Promise<ScanEnqueued | ScanResult> {
-    this.cache.invalidate("scan:");
-    this.cache.invalidate("rankings:");
-    return this.request<ScanEnqueued | ScanResult>("POST", "/api/v1/scan", { body: { url } });
+    this.dropCached("scan:", "rankings:");
+    try {
+      return await this.request<ScanEnqueued | ScanResult>("POST", "/api/v1/scan", { body: { url } });
+    } finally {
+      // The API can answer another request before it starts the scan.
+      this.dropCached("scan:", "rankings:");
+    }
   }
 
   async getRankings(params: {
@@ -158,5 +165,10 @@ export class IsAgentReadyClient {
     const cacheKey = `rankings:${query}`;
 
     return this.request<RankingsResponse>("GET", path, { cacheKey });
+  }
+
+  private dropCached(...prefixes: string[]): void {
+    this.cacheVersion += 1;
+    for (const prefix of prefixes) this.cache.invalidate(prefix);
   }
 }

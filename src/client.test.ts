@@ -12,6 +12,13 @@ const jsonResponse = (data: unknown, status = 200): Response =>
     headers: { "content-type": "application/json" },
   });
 
+/** Makes the next request wait until the test delivers its answer. */
+const holdNextRequest = (): ((response: Response) => void) => {
+  let deliver!: (response: Response) => void;
+  mockFetch.mockReturnValueOnce(new Promise<Response>((resolve) => { deliver = resolve; }));
+  return deliver;
+};
+
 const completedScan = {
   id: "abc-123",
   domain: "example.com",
@@ -244,6 +251,54 @@ describe("IsAgentReadyClient", () => {
       await client.getScanResults("example.com");
 
       expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("asks the API for the scan while the new scan starts", async () => {
+      mockFetch.mockResolvedValueOnce(jsonResponse(completedScan));
+      await client.getScanResults("example.com");
+      const deliverNewScan = holdNextRequest();
+      const newScan = client.createScan("https://example.com");
+
+      mockFetch.mockResolvedValueOnce(jsonResponse(pendingScan));
+      expect((await client.getScanResults("example.com")).id).toBe(pendingScan.id);
+      deliverNewScan(jsonResponse(enqueuedScan, 202));
+      await newScan;
+    });
+
+    it("does not cache an older scan that arrives after the new scan starts", async () => {
+      const deliverOlderScan = holdNextRequest();
+      const olderRead = client.getScanResults("example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(enqueuedScan, 202));
+      await client.createScan("https://example.com");
+      deliverOlderScan(jsonResponse(completedScan));
+      await olderRead;
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...completedScan, id: enqueuedScan.id }));
+      expect((await client.getScanResults("example.com")).id).toBe(enqueuedScan.id);
+    });
+
+    it("does not cache an older scan that arrives while the new scan starts", async () => {
+      const deliverNewScan = holdNextRequest();
+      const newScan = client.createScan("https://example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(completedScan));
+      await client.getScanResults("example.com");
+      deliverNewScan(jsonResponse(enqueuedScan, 202));
+      await newScan;
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...completedScan, id: enqueuedScan.id }));
+      expect((await client.getScanResults("example.com")).id).toBe(enqueuedScan.id);
+    });
+
+    it("does not cache an older scan when the answer to the new scan is lost", async () => {
+      const deliverNewScan = holdNextRequest();
+      const newScan = client.createScan("https://example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(completedScan));
+      await client.getScanResults("example.com");
+      deliverNewScan(jsonResponse({ error: "Bad gateway" }, 502));
+      await expect(newScan).rejects.toThrow(IsAgentReadyApiError);
+
+      mockFetch.mockResolvedValueOnce(jsonResponse(pendingScan));
+      expect((await client.getScanResults("example.com")).id).toBe(pendingScan.id);
     });
 
     it("throws on 422 invalid URL", async () => {
