@@ -353,6 +353,7 @@ src/
   index.ts              # Entry point (stdio transport)
   server.ts             # MCP server setup, toolset filtering
   client.ts             # IsAgentReady API HTTP client with caching and retry
+  config.ts             # Client settings from the environment variables
   cache.ts              # TTL-based in-memory response cache
   types.ts              # TypeScript interfaces
   format.ts             # Output formatting helpers
