@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { IsAgentReadyClient, IsAgentReadyApiError } from "./client.js";
 import reportFixture from "./fixtures/report-2027-01.json" with { type: "json" };
 import type { ScanResult } from "./types.js";
@@ -11,6 +11,13 @@ const jsonResponse = (data: unknown, status = 200): Response =>
     status,
     headers: { "content-type": "application/json" },
   });
+
+/** Makes the next request wait until the test delivers its answer. */
+const holdNextRequest = (): ((response: Response) => void) => {
+  let deliver!: (response: Response) => void;
+  mockFetch.mockReturnValueOnce(new Promise<Response>((resolve) => { deliver = resolve; }));
+  return deliver;
+};
 
 const completedScan = {
   id: "abc-123",
@@ -246,6 +253,54 @@ describe("IsAgentReadyClient", () => {
       expect(mockFetch).toHaveBeenCalledTimes(3);
     });
 
+    it("asks the API for the scan while the new scan starts", async () => {
+      mockFetch.mockResolvedValueOnce(jsonResponse(completedScan));
+      await client.getScanResults("example.com");
+      const deliverNewScan = holdNextRequest();
+      const newScan = client.createScan("https://example.com");
+
+      mockFetch.mockResolvedValueOnce(jsonResponse(pendingScan));
+      expect((await client.getScanResults("example.com")).id).toBe(pendingScan.id);
+      deliverNewScan(jsonResponse(enqueuedScan, 202));
+      await newScan;
+    });
+
+    it("does not cache an older scan that arrives after the new scan starts", async () => {
+      const deliverOlderScan = holdNextRequest();
+      const olderRead = client.getScanResults("example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(enqueuedScan, 202));
+      await client.createScan("https://example.com");
+      deliverOlderScan(jsonResponse(completedScan));
+      await olderRead;
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...completedScan, id: enqueuedScan.id }));
+      expect((await client.getScanResults("example.com")).id).toBe(enqueuedScan.id);
+    });
+
+    it("does not cache an older scan that arrives while the new scan starts", async () => {
+      const deliverNewScan = holdNextRequest();
+      const newScan = client.createScan("https://example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(completedScan));
+      await client.getScanResults("example.com");
+      deliverNewScan(jsonResponse(enqueuedScan, 202));
+      await newScan;
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...completedScan, id: enqueuedScan.id }));
+      expect((await client.getScanResults("example.com")).id).toBe(enqueuedScan.id);
+    });
+
+    it("does not cache an older scan when the answer to the new scan is lost", async () => {
+      const deliverNewScan = holdNextRequest();
+      const newScan = client.createScan("https://example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(completedScan));
+      await client.getScanResults("example.com");
+      deliverNewScan(jsonResponse({ error: "Bad gateway" }, 502));
+      await expect(newScan).rejects.toThrow(IsAgentReadyApiError);
+
+      mockFetch.mockResolvedValueOnce(jsonResponse(pendingScan));
+      expect((await client.getScanResults("example.com")).id).toBe(pendingScan.id);
+    });
+
     it("throws on 422 invalid URL", async () => {
       mockFetch.mockResolvedValueOnce(
         jsonResponse({ error: "Invalid URL" }, 422),
@@ -300,6 +355,71 @@ describe("IsAgentReadyClient", () => {
       await client.getRankings({ page: 1 });
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["scan_website", () => client.createScan("https://example.com")],
+      ["get_scan_results", () => client.getScanResults("example.com")],
+    ])("asks again after a scan completes that %s showed as pending", async (_tool, showPending) => {
+      const newScan = { ...completedScan, id: "new-scan" };
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse({ ...enqueuedScan, id: newScan.id }, 202))
+        .mockResolvedValueOnce(jsonResponse(rankingsResponse))
+        .mockResolvedValueOnce(jsonResponse(newScan))
+        .mockResolvedValueOnce(jsonResponse({ ...rankingsResponse, entries: [newScan] }));
+
+      await showPending();
+      await client.getRankings();
+      await client.getScanResults("example.com");
+
+      expect((await client.getRankings()).entries).toEqual([newScan]);
+      expect(await client.getScanResults("example.com")).toEqual(newScan);
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+    });
+
+    it("does not cache older rankings that arrive after the scan completes", async () => {
+      const newScan = { ...completedScan, id: enqueuedScan.id };
+      mockFetch.mockResolvedValueOnce(jsonResponse(enqueuedScan, 202));
+      await client.createScan("https://example.com");
+      const deliverOlderRankings = holdNextRequest();
+      const olderRead = client.getRankings();
+      mockFetch.mockResolvedValueOnce(jsonResponse(newScan));
+      await client.getScanResults("example.com");
+      deliverOlderRankings(jsonResponse(rankingsResponse));
+      await olderRead;
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...rankingsResponse, entries: [newScan] }));
+      expect((await client.getRankings()).entries).toEqual([newScan]);
+    });
+
+    it("asks again when an older scan of the same domain arrives after the new scan starts", async () => {
+      const newScan = { ...completedScan, id: enqueuedScan.id };
+      const deliverOlderScan = holdNextRequest();
+      const olderRead = client.getScanResults("example.com");
+      mockFetch.mockResolvedValueOnce(jsonResponse(enqueuedScan, 202));
+      await client.createScan("https://example.com");
+      deliverOlderScan(jsonResponse(completedScan));
+      await olderRead;
+
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(rankingsResponse))
+        .mockResolvedValueOnce(jsonResponse(newScan))
+        .mockResolvedValueOnce(jsonResponse({ ...rankingsResponse, entries: [newScan] }));
+      await client.getRankings();
+      await client.getScanResults("example.com");
+      expect((await client.getRankings()).entries).toEqual([newScan]);
+    });
+
+    it("keeps the cached rankings for a scan that was already complete", async () => {
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(rankingsResponse))
+        .mockResolvedValueOnce(jsonResponse(completedScan));
+
+      await client.getRankings();
+      await client.getScanResults("example.com");
+
+      expect(await client.getRankings()).toEqual(rankingsResponse);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
     it("uses different cache keys for different params", async () => {
@@ -363,6 +483,36 @@ describe("IsAgentReadyClient", () => {
 
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(result).toEqual(completedScan);
+    });
+
+    it.each([
+      [undefined, [0, 1_000, 3_000, 7_000]],
+      ["15", [0, 15_000, 30_000, 45_000]],
+      ["20", [0, 20_000, 40_000]],
+      ["46", [0]],
+      ["3600", [0]],
+      ["-1", [0, 1_000, 3_000, 7_000]],
+      ["Fri, 01 Jan 2027 00:00:00 GMT", [0, 1_000, 3_000, 7_000]],
+    ])("with Retry-After %s, sends the requests at %j ms and gives the error at once after them", async (retryAfter, expected) => {
+      vi.useFakeTimers();
+      onTestFinished(() => { vi.useRealTimers(); });
+      const retryClient = new IsAgentReadyClient("https://api.test.com", { maxRetries: 3 });
+      const start = Date.now();
+      const requestTimes: number[] = [];
+      mockFetch.mockImplementation(() => {
+        requestTimes.push(Date.now() - start);
+        const headers = retryAfter === undefined ? {} : { "retry-after": retryAfter };
+        return Promise.resolve(new Response(JSON.stringify({ error: "Rate limited" }), { status: 429, headers }));
+      });
+      let outcome: unknown = "waiting";
+      retryClient.getScanResults("example.com").catch((error: unknown) => {
+        outcome = { error, at: Date.now() - start };
+      });
+
+      await vi.advanceTimersByTimeAsync(45_000);
+
+      expect(requestTimes).toEqual(expected);
+      expect(outcome).toMatchObject({ error: { status: 429, message: "Rate limited" }, at: expected.at(-1) });
     });
 
     it("throws after exhausting retries on 429", async () => {

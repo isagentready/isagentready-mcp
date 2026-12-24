@@ -215,7 +215,7 @@ What is host/vendor-specific (not portable as-is):
 - **3 MCP tools** for scanning, retrieving results, and browsing rankings
 - **No API key required** — public API, zero configuration needed
 - **Built-in caching** with configurable TTL and automatic invalidation on scans
-- **Retry logic** with exponential backoff and `Retry-After` header support
+- **Retry logic** with exponential backoff and `Retry-After` header support, with a total wait of at most 45 seconds
 - **Structured content** returned alongside human-readable text
 - **Toolset filtering** to expose only the tool categories you need
 - **Actionable error messages** with context-aware recovery suggestions
@@ -229,9 +229,11 @@ All configuration is optional via environment variables:
 | Variable | Description | Default |
 |---|---|---|
 | `ISAGENTREADY_CACHE_TTL` | Response cache lifetime in seconds. Set to `0` to disable caching. | `120` |
-| `ISAGENTREADY_MAX_RETRIES` | Maximum retry attempts for rate-limited (429) requests with exponential backoff. | `3` |
+| `ISAGENTREADY_MAX_RETRIES` | Maximum retry attempts for rate-limited (429) requests with exponential backoff. The tool gives the rate limit error at once when the total wait is more than 45 seconds. | `3` |
 | `ISAGENTREADY_BASE_URL` | API base URL. | `https://isagentready.com` |
 | `ISAGENTREADY_TOOLSETS` | Comma-separated list of tool categories to enable (see [Toolset Filtering](#toolset-filtering)). | All toolsets |
+
+The server uses the default for an empty value, and for a number that it cannot read.
 
 ### Example with configuration
 
@@ -353,6 +355,7 @@ src/
   index.ts              # Entry point (stdio transport)
   server.ts             # MCP server setup, toolset filtering
   client.ts             # IsAgentReady API HTTP client with caching and retry
+  config.ts             # Client settings from the environment variables
   cache.ts              # TTL-based in-memory response cache
   types.ts              # TypeScript interfaces
   format.ts             # Output formatting helpers

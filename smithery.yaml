@@ -14,7 +14,7 @@ startCommand:
       command: 'npx',
       args: ['-y', 'isagentready-mcp'],
       env: {
-        ...(config.cacheTtl ? { ISAGENTREADY_CACHE_TTL: String(config.cacheTtl) } : {}),
-        ...(config.maxRetries ? { ISAGENTREADY_MAX_RETRIES: String(config.maxRetries) } : {})
+        ...(config.cacheTtl != null ? { ISAGENTREADY_CACHE_TTL: String(config.cacheTtl) } : {}),
+        ...(config.maxRetries != null ? { ISAGENTREADY_MAX_RETRIES: String(config.maxRetries) } : {})
       }
     })
