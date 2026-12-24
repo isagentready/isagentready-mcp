@@ -32,6 +32,24 @@ describe("TtlCache", () => {
     expect(cache.get("key")).toBeUndefined();
   });
 
+  it("stores a value with a lifetime of 1 ms, and no value with a lifetime of 0", () => {
+    const cache = new TtlCache();
+    cache.set("on", "value", 1);
+    cache.set("off", "value", 0);
+
+    expect(cache.size).toBe(1);
+    expect(cache.get("on")).toBe("value");
+    expect(cache.get("off")).toBeUndefined();
+  });
+
+  it("removes the older value when the new value has a lifetime of 0", () => {
+    const cache = new TtlCache();
+    cache.set("key", "older");
+    cache.set("key", "newer", 0);
+
+    expect(cache.get("key")).toBeUndefined();
+  });
+
   it("supports custom TTL per entry", () => {
     const cache = new TtlCache(10_000);
     cache.set("key", "value", 500);

@@ -23,11 +23,10 @@ export class TtlCache {
     return entry.value as T;
   }
 
-  set<T>(key: string, value: T, ttlMs?: number): void {
-    this.store.set(key, {
-      value,
-      expiresAt: Date.now() + (ttlMs ?? this.defaultTtlMs),
-    });
+  /** A lifetime of 0 turns the cache off. */
+  set<T>(key: string, value: T, ttlMs = this.defaultTtlMs): void {
+    this.store.delete(key);
+    if (ttlMs > 0) this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
   }
 
   invalidate(pattern: string): void {
